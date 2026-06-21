@@ -1,0 +1,7 @@
+# Dependências instaladas localmente
+/.bundle/
+/vendor/bundle/
+
+# Artefatos de build do executável Windows (Ocran)
+*.exe
+/tmp/

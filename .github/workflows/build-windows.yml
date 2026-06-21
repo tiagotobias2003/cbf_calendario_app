@@ -1,0 +1,78 @@
+name: Build Windows EXE
+
+# Gera o cbf-calendario.exe em um runner Windows e publica como artefato.
+# Útil para quem desenvolve em macOS/Linux e não consegue rodar o Ocran localmente.
+
+on:
+  workflow_dispatch: {}        # Permite disparar manualmente pela aba "Actions"
+  push:
+    tags:
+      - 'v*'                    # Também gera ao publicar uma tag (ex.: v1.0.0)
+
+permissions:
+  contents: write              # Necessário para criar o Release e anexar o .exe
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Ruby + DevKit
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      - name: Definir versão do app
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Gerar executável com Ocran
+        shell: cmd
+        env:
+          OCRAN_BUILD: '1'
+        run: |
+          bundle exec ocran cbf_calendario.rb ^
+            --output cbf-calendario.exe ^
+            --icon assets\icon.ico ^
+            --gem-full ^
+            --add-all-core ^
+            --chdir-first ^
+            --verbose
+
+      - name: Instalar rcedit
+        run: choco install rcedit -y --no-progress
+
+      - name: Gravar metadados no executável
+        shell: cmd
+        run: |
+          rcedit cbf-calendario.exe ^
+            --set-icon assets\icon.ico ^
+            --set-version-string "ProductName" "CBF Calendario" ^
+            --set-version-string "FileDescription" "CBF - Calendario de Jogos, Placar e Estatisticas" ^
+            --set-version-string "CompanyName" "CBF Calendario" ^
+            --set-version-string "OriginalFilename" "cbf-calendario.exe" ^
+            --set-version-string "LegalCopyright" "Dados publicos da CBF. Uso livre." ^
+            --set-file-version "${{ steps.ver.outputs.version }}.0" ^
+            --set-product-version "${{ steps.ver.outputs.version }}.0"
+
+      - name: Publicar artefato (sempre)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cbf-calendario-windows
+          path: cbf-calendario.exe
+
+      - name: Criar Release e anexar o .exe (apenas em tags)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: cbf-calendario.exe
+          generate_release_notes: true
